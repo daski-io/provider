@@ -39,8 +39,12 @@ export interface DispatchSnapshot {
 }
 
 /**
- * The two keys that sign answers about an order, and their addresses: an
- * answer signed by other keys is never reused for a status read.
+ * The two keys that sign answers about an order. `authorityAddress` and
+ * `terminalAddress` must be exactly the addresses `authority()` and
+ * `terminal()` sign with: status reuse compares them to tell whether an
+ * earlier status answer was signed by the same keys, and never reuses one
+ * signed by others. A signer that does not name both is still served,
+ * signing every status answer afresh.
  */
 export interface ProviderResponseSigner {
   readonly authorityAddress: Address;
@@ -162,9 +166,10 @@ export function forgetStatusAnswers(): void {
 /**
  * How a status read uses earlier answers. Every status read remembers the
  * answer it signs; with `reuse`, given only for a long-lived question, it
- * returns the order's last signed answer instead of signing when the new read
- * differs from it only in `operations.observedAt`: the fresh read with the
- * earlier observedAt and signatures, which is that answer byte for byte.
+ * returns the order's last answer this process signed instead of signing when
+ * the new read differs from it only in `operations.observedAt`: the fresh
+ * read with the earlier observedAt and signatures, which is that answer byte
+ * for byte.
  */
 export interface StatusAnswerReuse {
   reuse: boolean;
@@ -176,13 +181,18 @@ export interface StatusAnswerReuse {
  * itself stamps (the database clock); state, the operations revision and
  * projection and the terminal identity are stored. The addresses that sign
  * the answer count too, so an answer signed with another key is never reused.
+ * A signer that does not name both addresses (a JavaScript fork's, say)
+ * cannot show which keys signed an earlier answer: null, so its status reads
+ * are signed afresh and nothing is remembered.
  */
 function statusMemory(
   row: Pick<ProviderTransaction, "gateway_audience" | "order_id">,
   answer: Omit<DispatchSnapshot, "signature" | "terminalAttestation">,
   payload: TerminalAttestationPayload | null,
   signer: ProviderResponseSigner,
-): { key: string; content: Hex } {
+): { key: string; content: Hex } | null {
+  const addresses: unknown[] = [signer.authorityAddress, signer.terminalAddress];
+  if (!addresses.every((address) => typeof address === "string")) return null;
   const { observedAt: _observedAt, ...observed } = answer.operations;
   return {
     key: JSON.stringify([row.gateway_audience, row.order_id, answer.dispatchHash]),

@@ -115,10 +115,11 @@ async function answerQuery(sql: string, params: unknown[] = []) {
   return { rows: [{ tokens: 1 }], rowCount: 1 };
 }
 
-/** A key's signer, counting every signature it makes. */
-function countingSigner(key: Hex): ProviderResponseSigner {
-  const account = privateKeyToAccount(key);
-  const sign = async (digest: Hex) => {
+/** A signer with one key for both roles unless `terminalKey` is given, counting every signature. */
+function countingSigner(key: Hex, terminalKey: Hex = key): ProviderResponseSigner {
+  const authority = privateKeyToAccount(key);
+  const terminal = privateKeyToAccount(terminalKey);
+  const signWith = (account: typeof authority) => async (digest: Hex) => {
     if (h.failSigning) throw new Error("signer unavailable");
     h.signatures += 1;
     const hold = h.hold;
@@ -129,7 +130,12 @@ function countingSigner(key: Hex): ProviderResponseSigner {
     }
     return account.signMessage({ message: { raw: digest } });
   };
-  return { authorityAddress: account.address, terminalAddress: account.address, authority: sign, terminal: sign };
+  return {
+    authorityAddress: authority.address,
+    terminalAddress: terminal.address,
+    authority: signWith(authority),
+    terminal: signWith(terminal),
+  };
 }
 
 const signer = countingSigner(providerKey);
@@ -187,8 +193,8 @@ const longLived = (payload: Record<string, unknown> = {}) => question({ validBef
 /** The gateway without it: a question valid 60 seconds. */
 const shortLived = (payload: Record<string, unknown> = {}) => question({ validBefore: 60 }, payload);
 
-async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
-  const response = await fetch(`${origin}${path}`, {
+async function post(path: string, body: unknown, headers: Record<string, string> = {}, base = origin) {
+  const response = await fetch(`${base}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
@@ -199,13 +205,17 @@ async function post(path: string, body: unknown, headers: Record<string, string>
 const poll = async (query: unknown) => post("/standard-rail/dispatch/status", { query });
 const parse = (text: string) => JSON.parse(text) as DispatchSnapshot;
 
-/** Accepted as the gateway accepts it at the answer's own observation time, signed by `key`. */
-async function expectSigned(answer: DispatchSnapshot, key: Address = providerAuthority) {
+/**
+ * Accepted as the gateway accepts it at the answer's own observation time:
+ * signed by `authority`, its attestation by `terminal`, both over the
+ * dispatch hash exactly as the answer spells it.
+ */
+async function expectSigned(answer: DispatchSnapshot, authority: Address = providerAuthority, terminal = authority) {
   await acceptDispatchSnapshotAsGateway({
     value: answer,
     dispatchHash: answer.dispatchHash,
-    providerAuthorityKey: key,
-    providerTerminalAttestationKey: key,
+    providerAuthorityKey: authority,
+    providerTerminalAttestationKey: terminal,
     now: answer.operations.observedAt,
   });
 }
@@ -236,6 +246,9 @@ describe("status questions under status reuse v1", () => {
     for (const query of [
       await question({ issuedAt: -DAY, validBefore: 0 }),
       await question({ issuedAt: 31, validBefore: DAY }),
+      // Inverted and empty windows, each within the clock skew and unexpired.
+      await question({ issuedAt: 10, validBefore: 5 }),
+      await question({ issuedAt: 5, validBefore: 5 }),
       await question({ validBefore: DAY }, { validBefore: NOW + DAY + 1 }),
       await question({ validBefore: DAY }, {}, { audience: "https://other-provider.example" }),
       await question({ validBefore: DAY }, {}, { environment: "mainnet" }),
@@ -396,6 +409,22 @@ describe("answers reused under status reuse v1", () => {
     await expectSigned(otherTime);
   });
 
+  it("echoes each question's dispatch hash casing, each answer signed and remembered for its own", async () => {
+    const upper = `0x${DISPATCH_HASH.slice(2).toUpperCase()}` as Hex;
+    const first = await poll(await longLived({ dispatchHash: upper }));
+    const second = await poll(await longLived({ dispatchHash: DISPATCH_HASH }));
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(h.signatures).toBe(2);
+    const [upperAnswer, lowerAnswer] = [parse(first.text), parse(second.text)];
+    expect([upperAnswer.dispatchHash, lowerAnswer.dispatchHash]).toEqual([upper, DISPATCH_HASH]);
+    await expectSigned(upperAnswer);
+    await expectSigned(lowerAnswer);
+    await expect(expectSigned({ ...upperAnswer, dispatchHash: DISPATCH_HASH })).rejects.toThrow();
+    expect((await poll(await longLived({ dispatchHash: upper }))).text).toBe(first.text);
+    expect((await poll(await longLived({ dispatchHash: DISPATCH_HASH }))).text).toBe(second.text);
+    expect(h.signatures).toBe(2);
+  });
+
   it("keeps each order's answers apart", async () => {
     h.claims.set(OTHER_ORDER_ID, claim(OTHER_ORDER_ID));
     const first = await poll(await longLived());
@@ -430,6 +459,34 @@ describe("answer reuse in the status handler", () => {
     // The earlier key's answer is gone: the memory holds the order's latest answer only.
     expect((await ask(signer)).operations.observedAt).toBe(NOW + 5);
     expect(h.signatures).toBe(3);
+  });
+
+  it("signs afresh when only the terminal key changes, or only the authority key", async () => {
+    h.claims.set(ORDER_ID, completed());
+    const other = privateKeyToAccount(otherKey).address;
+    const first = await ask(signer);
+    expect(await ask(signer)).toEqual(first);
+    expect(h.signatures).toBe(2);
+    // Same authority key, new terminal key.
+    const newTerminal = countingSigner(providerKey, otherKey);
+    const terminalChanged = await ask(newTerminal);
+    expect(h.signatures).toBe(4);
+    await expectSigned(terminalChanged, providerAuthority, other);
+    expect(await recoverMessageAddress({
+      message: { raw: canonicalHash(terminalChanged.terminalAttestation!.payload) },
+      signature: terminalChanged.terminalAttestation!.signature,
+    })).toBe(other);
+    expect(await ask(newTerminal)).toEqual(terminalChanged);
+    expect(h.signatures).toBe(4);
+    // Back to one key, then a new authority key with the same terminal key.
+    await ask(signer);
+    expect(h.signatures).toBe(6);
+    const newAuthority = countingSigner(otherKey, providerKey);
+    const authorityChanged = await ask(newAuthority);
+    expect(h.signatures).toBe(8);
+    await expectSigned(authorityChanged, other, providerAuthority);
+    expect(await ask(newAuthority)).toEqual(authorityChanged);
+    expect(h.signatures).toBe(8);
   });
 
   it("keeps the later observation when two reads of an order finish out of order", async () => {
@@ -479,6 +536,40 @@ describe("answer reuse in the status handler", () => {
     // path signed, though the dispatch answers observed the order later.
     expect(await ask(signer)).toEqual(remembered);
     expect(h.signatures).toBe(3);
+  });
+});
+
+describe("a signer that does not name its addresses", () => {
+  it("is still served: every status answer signed afresh, none recalled or remembered", async () => {
+    const named = countingSigner(providerKey);
+    const unnamed = [
+      { authority: named.authority, terminal: named.terminal },
+      { authorityAddress: named.authorityAddress, authority: named.authority, terminal: named.terminal },
+    ] as unknown as ProviderResponseSigner[];
+    for (const dispatchSigner of unnamed) {
+      const fork = createApp(railConfig(), { dispatch: { signer: dispatchSigner } }).listen(0, "127.0.0.1");
+      try {
+        await once(fork, "listening");
+        const forkOrigin = `http://127.0.0.1:${(fork.address() as AddressInfo).port}`;
+        const forkPoll = async () =>
+          post("/standard-rail/dispatch/status", { query: await longLived() }, {}, forkOrigin);
+        forgetStatusAnswers();
+        h.signatures = 0;
+        const remembered = await poll(await longLived());
+        const answers = [await forkPoll(), await forkPoll()];
+        for (const answer of answers) {
+          expect([answer.status, answer.reuse]).toEqual([200, "1"]);
+          await expectSigned(parse(answer.text));
+        }
+        expect(h.signatures).toBe(3);
+        expect(new Set([remembered.text, ...answers.map((answer) => answer.text)]).size).toBe(3);
+        // The answer the named signer remembered is still the one kept.
+        expect((await poll(await longLived())).text).toBe(remembered.text);
+        expect(h.signatures).toBe(3);
+      } finally {
+        await new Promise<void>((resolve) => fork.close(() => resolve()));
+      }
+    }
   });
 });
 

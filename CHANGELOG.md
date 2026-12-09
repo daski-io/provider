@@ -13,9 +13,16 @@ All notable changes to this project will be documented here.
   every listing. The provider now checks the policy's signer, network and
   hashes and treats its dates as informational, so the same value keeps
   working after them; before this change a provider refused to start once
-  they passed. Short-lived envelopes (quote and intake requests, quotes,
-  dispatches, status queries, lifecycle grants) keep their expiry. No wire,
-  schema or configuration change.
+  they passed. Runtime envelopes (quote and intake requests, quotes,
+  dispatches, status queries, lifecycle grants) keep their expiry: at most
+  120 seconds, except a status query, which status reuse v1 (under Added)
+  lets live up to 31 days. No wire, schema or configuration change.
+- `ProviderResponseSigner` now also names `authorityAddress` and
+  `terminalAddress`, which must be exactly the addresses its `authority()`
+  and `terminal()` sign with: status reuse v1 compares them to tell whether
+  an earlier status answer was signed by the same keys. A fork that builds
+  its own signer must add them. A JavaScript signer without them is still
+  served, with every status answer signed afresh and none reused.
 
 ### Added
 
@@ -27,21 +34,20 @@ All notable changes to this project will be documented here.
   the question is unchanged, and quote requests, intake requests and
   lifecycle grants keep their 120-second lifetime. Second, for a question
   with more than 120 seconds left, while an order's answer is unchanged apart
-  from `operations.observedAt`, the provider returns the answer it signed
+  from `operations.observedAt`, the provider may return the answer it signed
   earlier, byte for byte (same `observedAt`, signature and terminal
-  attestation), so an unchanged order costs no signature. An answer signed
-  by another key is never reused; a shorter question is always signed
+  attestation), so an unchanged order costs no further signature. An answer
+  signed by another key is never reused; a shorter question is always signed
   afresh, so a gateway that ignores the header (it sends 60-second questions
   and refuses observations older than 300 seconds) sees no change. The
-  memory is in-process and bounded: per gateway audience, order and dispatch
-  hash it keeps only the content hash, `observedAt` and the two signatures,
-  for at most 10,000 orders, and a restart signs once more. Dispatch answers
-  are always signed afresh. `ProviderResponseSigner` now also names its
-  `authorityAddress` and `terminalAddress`; a fork that builds its own signer
-  must add them. No schema, migration or configuration change.
+  memory belongs to each process and is bounded: per gateway audience, order
+  and dispatch hash it keeps only the content hash, `observedAt` and the two
+  signatures, for at most 10,000 orders, so each replica and each restart
+  signs an order's answer once more. Dispatch answers are always signed
+  afresh. No schema, migration or configuration change.
 - Gateway key rotation without re-issued artifacts. The provider trusted
   exactly one gateway address, `STANDARD_RAIL_GATEWAY_SIGNER`, both for
-  short-lived runtime envelopes (quote and intake requests, forwarded quotes,
+  runtime envelopes (quote and intake requests, forwarded quotes,
   dispatches, status queries, lifecycle grants) and for long-lived artifacts
   (the global policy envelopes and the runtime bundle's listing
   preparations). Long-lived artifact hashes cover their signatures and are

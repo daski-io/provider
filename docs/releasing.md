@@ -58,7 +58,7 @@ needs no particular gateway: a gateway that does not know the header ignores
 it and keeps sending 60-second status questions, which the provider always
 signs afresh; a gateway that knows it, as the recorded revision does, sends
 one 30-day question per order and accepts the earlier answer the provider
-returns while the order is unchanged. Nothing to migrate or configure.
+may return while the order is unchanged. Nothing to migrate or configure.
 
 ## Schema epoch and upgrade guards
 

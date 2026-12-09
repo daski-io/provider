@@ -141,9 +141,9 @@ bindings during onboarding.
    freezes it with its hash, and returns a provider-signed snapshot with a
    terminal attestation. Exact replays and status reads receive the same
    durable result, freshly observed and re-signed; a long-lived status
-   question may instead get the order's earlier signed answer, byte for
-   byte, while nothing but its observation time changed (status reuse v1,
-   [protocol cheatsheet](docs/protocol-cheatsheet.md#paid-order)).
+   question may instead get the earlier answer this process signed for the
+   order, byte for byte, while nothing but its observation time changed
+   (status reuse v1, [protocol cheatsheet](docs/protocol-cheatsheet.md#paid-order)).
 7. The buyer reads status and the artifact through the gateway's signed
    lifecycle call; the artifact is the frozen result itself. Follow-up input,
    cancellation and support are answered as unsupported.
@@ -276,9 +276,10 @@ outside Git and ordinary support messages.
   quote age within the protocol's first-dispatch bound (a new claim from a
   dispatch issued more than 30 days after its `QuoteV1` expired is refused
   `quote_window`), and never serve a signed response from an HTTP cache or
-  reuse a dispatch answer. Only the status path returns an earlier signed
+  reuse a dispatch answer. Only the status path may return an earlier signed
   answer, as status reuse v1 defines: for a question with more than 120
-  seconds left, while the answer is unchanged apart from `observedAt`. A
+  seconds left, while the answer is unchanged apart from `observedAt`, from
+  this process's memory (each replica and each restart signs once more). A
   quote is kept until its `validBefore` plus 31 days, and forever once a
   claim names it.
 - For a non-convergent product mutation, journal intent before the call and

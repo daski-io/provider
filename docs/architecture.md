@@ -165,8 +165,9 @@ admitted"; once a claim exists or its commit is uncertain, the gateway gets the
 signed snapshot or an empty 503 and reconciles through status. Every snapshot
 is re-read and re-signed with a fresh database-clock `observedAt`, except that
 a long-lived status question (status reuse v1, in the
-[protocol cheatsheet](protocol-cheatsheet.md#paid-order)) may get the order's
-earlier signed answer, byte for byte, while nothing but `observedAt` changed;
+[protocol cheatsheet](protocol-cheatsheet.md#paid-order)) may get the earlier
+answer this process signed for the order, byte for byte, while nothing but
+`observedAt` changed (each replica and each restart signs once more);
 the operations revision is persisted per task and a revision can only change
 with its projection (database-enforced).
 

@@ -10,14 +10,15 @@ import type { Hex } from "viem";
  *   STATUS_QUERY_MAX_LIFETIME_SECONDS ahead and issued up to that long ago;
  *   every other check of the question is unchanged;
  * - while an order's answer is unchanged apart from operations.observedAt,
- *   it returns the answer it signed earlier, byte for byte.
+ *   it may return the answer it signed earlier, byte for byte.
  *
  * A gateway that does not know the header keeps sending 60-second questions
  * and refuses an observation older than 300 seconds, so an earlier answer is
  * reused only for a question valid longer than
  * STATUS_REUSE_MIN_REMAINING_SECONDS, which only a gateway that accepts old
  * observations sends. The answers are kept in this process's memory,
- * bounded; a restart signs once more.
+ * bounded, so each replica and each restart signs an order's answer once
+ * more.
  */
 
 /** The response header of every 200 status answer, and its value. */

@@ -172,8 +172,8 @@ empty `503` never do), which promises the gateway two things:
   dispatch hash). Quote requests, intake requests and lifecycle grants keep
   their 120-second lifetime;
 - for a question with more than 120 seconds left to run, while the order's
-  answer is unchanged apart from `operations.observedAt`, the provider
-  returns the answer it signed earlier, byte for byte: the same
+  answer is unchanged apart from `operations.observedAt`, the provider may
+  return the answer it signed earlier, byte for byte: the same
   `observedAt`, `signature` and `terminalAttestation`. "Unchanged" compares
   `taskId`, `dispatchHash`, `state`, `operations` without `observedAt`, the
   terminal attestation payload and the signing addresses, so an answer
@@ -187,7 +187,8 @@ left is always signed afresh. Each status read remembers the answer it signs,
 in this process's memory only: per gateway audience, order and dispatch hash,
 just the content hash, `observedAt` and the two signatures, for at most
 10,000 orders (the least recently read is forgotten first). An earlier
-observation never replaces a later one, and a restart signs once more.
+observation never replaces a later one. The memory is per process, so each
+replica and each restart signs an order's answer once more.
 Dispatch answers never read or write that memory, and no answer is served
 from an HTTP cache (`Cache-Control: no-store`).
 

@@ -8,6 +8,16 @@ export const GATEWAY_DISPATCH_KEY_ID = "gateway-dispatch";
 const MAX_FUTURE_SKEW_SECONDS = 30;
 const MAX_REQUEST_LIFETIME_SECONDS = 120;
 
+/**
+ * A request type's own freshness window: valid at most `maxRemainingSeconds`
+ * ahead of now and issued at most `maxAgeSeconds` ago. Without one, a
+ * request is valid at most 120 seconds, from its issue and from now.
+ */
+export interface RequestLifetime {
+  maxRemainingSeconds: number;
+  maxAgeSeconds: number;
+}
+
 export class GatewayEnvelopeError extends Error {
   constructor(readonly failure: "envelope" | "signature", message: string) {
     super(message);
@@ -52,10 +62,12 @@ export async function gatewayEnvelopeSigner(envelope: SignedEnvelope<unknown, 1 
 }
 
 /**
- * Authenticate one short-lived gateway request (quote, intake or status).
- * Several envelope types share the gateway dispatch key, so the artifact
- * type, schema version, domain and lifetime are checked before the signature
- * is trusted and before any payload field is interpreted.
+ * Authenticate one gateway request (quote, intake, status or lifecycle
+ * grant). Several envelope types share the gateway dispatch key, so the
+ * artifact type, schema version, domain and lifetime are checked before the
+ * signature is trusted and before any payload field is interpreted. Every
+ * request lives at most 120 seconds except where its caller passes its own
+ * `lifetime`: only a status query does (status reuse v1, statusReuse.ts).
  */
 export async function verifyGatewayRequestEnvelope<T>(value: unknown, expected: {
   artifactType: string;
@@ -68,7 +80,9 @@ export async function verifyGatewayRequestEnvelope<T>(value: unknown, expected: 
   signers: readonly Address[];
   /** Defaults to `gateway-dispatch`; lifecycle grants use `gateway-lifecycle`. */
   signerKeyId?: string;
-}): Promise<SignedEnvelope<T>> {
+  /** Replaces the 120-second lifetime for this request type. */
+  lifetime?: RequestLifetime;
+}, now = Math.floor(Date.now() / 1_000)): Promise<SignedEnvelope<T>> {
   const label = expected.artifactType;
   try {
     assertExactKeys(value, SIGNED_ENVELOPE_KEYS, `${label} envelope`);
@@ -76,7 +90,7 @@ export async function verifyGatewayRequestEnvelope<T>(value: unknown, expected: 
     throw new GatewayEnvelopeError("envelope", `${label} envelope fields are invalid`);
   }
   const envelope = value as SignedEnvelope<T>;
-  const now = Math.floor(Date.now() / 1_000);
+  const lifetime = expected.lifetime;
   if (
     envelope.artifactType !== expected.artifactType
     || envelope.schemaVersion !== 1
@@ -91,8 +105,11 @@ export async function verifyGatewayRequestEnvelope<T>(value: unknown, expected: 
     || envelope.issuedAt > now + MAX_FUTURE_SKEW_SECONDS
     || envelope.validBefore <= now
     || envelope.validBefore <= envelope.issuedAt
-    || envelope.validBefore - envelope.issuedAt > MAX_REQUEST_LIFETIME_SECONDS
-    || envelope.validBefore > now + MAX_REQUEST_LIFETIME_SECONDS
+    || (lifetime
+      ? envelope.validBefore > now + lifetime.maxRemainingSeconds
+        || envelope.issuedAt < now - lifetime.maxAgeSeconds
+      : envelope.validBefore - envelope.issuedAt > MAX_REQUEST_LIFETIME_SECONDS
+        || envelope.validBefore > now + MAX_REQUEST_LIFETIME_SECONDS)
     || typeof envelope.signature !== "string"
   ) throw new GatewayEnvelopeError("envelope", `${label} domain or lifetime is invalid`);
   try {

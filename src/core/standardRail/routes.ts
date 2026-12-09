@@ -17,6 +17,7 @@ import { StandardLifecycleService, type LifecycleDependencies } from "./lifecycl
 import { LifecycleRefusal, LifecycleRejectedError } from "./lifecycleErrors.js";
 import { StandardQuoteService } from "./quote.js";
 import { boundedRefusalBody, QuoteRefusal, QuoteUnavailable } from "./quoteErrors.js";
+import { STATUS_REUSE_HEADER, STATUS_REUSE_VERSION } from "./statusReuse.js";
 
 const REJECTION_STATUS: Readonly<Record<DispatchRejectionReason, number>> = {
   validator: 400,
@@ -135,11 +136,16 @@ export function createStandardRailRouter(
     }
   });
 
+  // Every 200 answer says this provider speaks status reuse v1
+  // (statusReuse.ts); a refusal or an ambiguous answer never does.
   router.post("/dispatch/status", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
-      res.json(await dispatch.status(req.body));
+      const answer = await dispatch.status(req.body);
+      res.setHeader(STATUS_REUSE_HEADER, STATUS_REUSE_VERSION);
+      res.json(answer);
     } catch (error) {
+      if (!res.headersSent) res.removeHeader(STATUS_REUSE_HEADER);
       if (error instanceof DispatchStatusNoClaimError) {
         res.status(404).json({ error: "dispatch_status_unavailable", reason: "outcome_policy" });
         return;

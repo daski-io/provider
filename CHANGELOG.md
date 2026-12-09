@@ -36,6 +36,11 @@ All notable changes to this project will be documented here.
 
 ### Security
 
+- `ws` moves from 8.21.0 to 8.23.1 for GHSA-37g9-w4hg-h9qr through a new
+  `overrides` entry: viem loads it at runtime. The development tools'
+  `cross-spawn` moves from 7.0.6 to 7.1.2 (GHSA-ghv9-86vm-4v8m) and
+  `minimatch` from 11.0.3 to 11.0.12 (GHSA-cf2h-pxjq-68xw; its override
+  rises to `^11.0.10`). No code change.
 - The image installs the Debian security updates for PCRE2
   (`libpcre2-8-0` 10.42-1+deb12u2), Perl (`perl-base` 5.36.0-7+deb12u4) and
   APT (`apt` and `libapt-pkg6.0` 2.6.2) that the pinned Node base image

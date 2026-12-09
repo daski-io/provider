@@ -62,6 +62,13 @@ All notable changes to this project will be documented here.
 
 ### Security
 
+- The image installs Debian's 2026-12-09 fixes for util-linux
+  (`bsdutils`, `libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`,
+  `mount`, `util-linux` and `util-linux-extra` 2.38.1-5+deb12u4;
+  CVE-2026-53613, CVE-2026-13595 and CVE-2026-27456) and glibc (`libc6` and
+  `libc-bin` 2.36-9+deb12u15; CVE-2026-136270, CVE-2026-115819 and
+  CVE-2026-121758) that the pinned Node base image predates, pinned like the
+  others. No code change.
 - `ws` moves from 8.21.0 to 8.23.1 for GHSA-37g9-w4hg-h9qr through a new
   `overrides` entry: viem loads it at runtime. The development tools'
   `cross-spawn` moves from 7.0.6 to 7.1.2 (GHSA-ghv9-86vm-4v8m) and

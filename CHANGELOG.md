@@ -41,6 +41,11 @@ All notable changes to this project will be documented here.
   `cross-spawn` moves from 7.0.6 to 7.1.2 (GHSA-ghv9-86vm-4v8m) and
   `minimatch` from 11.0.3 to 11.0.12 (GHSA-cf2h-pxjq-68xw; its override
   rises to `^11.0.10`). No code change.
+- The image also installs the Debian security updates for PAM
+  (`libpam0g`, `libpam-modules`, `libpam-modules-bin` and `libpam-runtime`
+  1.5.2-6+deb12u3, CVE-2025-6020), zstd (`libzstd1` 1.5.4+dfsg2-5+deb12u1,
+  CVE-2026-124851) and zlib (`zlib1g` 1:1.2.13.dfsg-1+deb12u1,
+  CVE-2026-85091 and CVE-2026-27171), pinned like the others.
 - The image installs the Debian security updates for PCRE2
   (`libpcre2-8-0` 10.42-1+deb12u2), Perl (`perl-base` 5.36.0-7+deb12u4) and
   APT (`apt` and `libapt-pkg6.0` 2.6.2) that the pinned Node base image

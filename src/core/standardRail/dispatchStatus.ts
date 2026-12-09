@@ -13,16 +13,23 @@ import {
 } from "./dispatchResponse.js";
 import { GatewayEnvelopeError, verifyGatewayRequestEnvelope } from "./gatewayEnvelope.js";
 import { runtimeGatewaySigners } from "./gatewaySigners.js";
+import { STATUS_QUERY_MAX_LIFETIME_SECONDS, STATUS_REUSE_MIN_REMAINING_SECONDS } from "./statusReuse.js";
 import { dispatchHashOf, findTransaction } from "./transactionStore.js";
 import type { DispatchStatusQueryV1 } from "./types.js";
 
 /**
  * Answer a gateway reconciliation query with one indexed read: no product
- * call, no write, and a fresh database-clock observation re-signed per call.
- * The signature and freshness are verified before any claim is looked up or
- * revealed. Only a verified query whose authoritative lookup finds no claim
- * for (gateway audience, order) yields the no-claim answer; every other
- * failure proves nothing about absence.
+ * call, no write, and a fresh database-clock observation. The signature and
+ * freshness are verified before any claim is looked up or revealed. Only a
+ * verified query whose authoritative lookup finds no claim for (gateway
+ * audience, order) yields the no-claim answer; every other failure proves
+ * nothing about absence.
+ *
+ * Status reuse v1 (statusReuse.ts): a query may be valid for, and may have
+ * been issued up to, 31 days; every other check is the same as for any
+ * gateway request. Only a long-lived query, which only a gateway that
+ * accepts old observations sends, may be answered with the order's earlier
+ * signed answer; a short one is signed afresh, as before.
  */
 export async function answerDispatchStatus(
   body: unknown,
@@ -33,6 +40,7 @@ export async function answerDispatchStatus(
     !record || typeof record !== "object" || Array.isArray(record)
     || Object.keys(record).join() !== "query"
   ) throw new DispatchStatusRejectedError("query_invalid", false);
+  const now = Math.floor(Date.now() / 1_000);
   let query: DispatchStatusQueryV1;
   try {
     const envelope = await verifyGatewayRequestEnvelope<DispatchStatusQueryV1>(record.query, {
@@ -45,7 +53,11 @@ export async function answerDispatchStatus(
         context.config.gatewayDispatchSigner,
         context.config.gatewayPreviousSigner,
       ),
-    });
+      lifetime: {
+        maxRemainingSeconds: STATUS_QUERY_MAX_LIFETIME_SECONDS,
+        maxAgeSeconds: STATUS_QUERY_MAX_LIFETIME_SECONDS,
+      },
+    }, now);
     query = envelope.payload;
     if (
       envelope.issuedAt !== query.issuedAt || envelope.validBefore !== query.validBefore
@@ -68,7 +80,9 @@ export async function answerDispatchStatus(
     throw new DispatchStatusRejectedError("binding_conflict", true);
   }
   try {
-    return await signDispatchSnapshot(claim, query.dispatchHash, context.signers(listingOf(claim)));
+    return await signDispatchSnapshot(claim, query.dispatchHash, context.signers(listingOf(claim)), {
+      reuse: query.validBefore - now > STATUS_REUSE_MIN_REMAINING_SECONDS,
+    });
   } catch (error) {
     throw new DispatchAmbiguousError("Dispatch status could not be signed", error);
   }

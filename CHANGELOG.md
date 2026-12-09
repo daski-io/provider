@@ -19,6 +19,26 @@ All notable changes to this project will be documented here.
 
 ### Added
 
+- Status reuse v1 for dispatch status reads. Every 200 answer of
+  `POST /standard-rail/dispatch/status` now carries the header
+  `daski-status-reuse: 1`, which promises the gateway two things. First, a
+  `DispatchStatusQueryV1` is accepted while its `validBefore` is at most 31
+  days ahead and its `issuedAt` at most 31 days ago; every other check of
+  the question is unchanged, and quote requests, intake requests and
+  lifecycle grants keep their 120-second lifetime. Second, for a question
+  with more than 120 seconds left, while an order's answer is unchanged apart
+  from `operations.observedAt`, the provider returns the answer it signed
+  earlier, byte for byte (same `observedAt`, signature and terminal
+  attestation), so an unchanged order costs no signature. An answer signed
+  by another key is never reused; a shorter question is always signed
+  afresh, so a gateway that ignores the header (it sends 60-second questions
+  and refuses observations older than 300 seconds) sees no change. The
+  memory is in-process and bounded: per gateway audience, order and dispatch
+  hash it keeps only the content hash, `observedAt` and the two signatures,
+  for at most 10,000 orders, and a restart signs once more. Dispatch answers
+  are always signed afresh. `ProviderResponseSigner` now also names its
+  `authorityAddress` and `terminalAddress`; a fork that builds its own signer
+  must add them. No schema, migration or configuration change.
 - Gateway key rotation without re-issued artifacts. The provider trusted
   exactly one gateway address, `STANDARD_RAIL_GATEWAY_SIGNER`, both for
   short-lived runtime envelopes (quote and intake requests, forwarded quotes,

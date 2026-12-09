@@ -52,6 +52,14 @@ changes that no provider-side check can substitute for:
 Do not claim compatibility with a deployed gateway older than that revision.
 Record the deployed gateway revision with the release evidence.
 
+Status reuse v1 (the `daski-status-reuse: 1` header on every 200 dispatch
+status answer, in the [protocol cheatsheet](protocol-cheatsheet.md#paid-order))
+needs no particular gateway: a gateway that does not know the header ignores
+it and keeps sending 60-second status questions, which the provider always
+signs afresh; a gateway that knows it, as the recorded revision does, sends
+one 30-day question per order and accepts the earlier answer the provider
+returns while the order is unchanged. Nothing to migrate or configure.
+
 ## Schema epoch and upgrade guards
 
 This release's migrations 005 to 014 ship together at schema epoch 1 (no

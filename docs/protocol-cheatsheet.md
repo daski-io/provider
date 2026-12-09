@@ -128,7 +128,8 @@ support: null, recovery: null}`: the revision is persisted per task and stays
 0 for this constant projection, while `observedAt` is the database clock at
 each read. `signature` is the provider authority's EIP-191 signature of the
 raw `canonicalHash({taskId, dispatchHash, state, operations})`, recomputed
-for every answer. `terminalAttestation` is `{payload: {taskId, dispatchHash,
+for every answer except a long-lived status question's reused answer (status
+reuse, below). `terminalAttestation` is `{payload: {taskId, dispatchHash,
 state, resultHash, completedAt}, signature}`, where `resultHash` is the
 `canonicalHash` of the result frozen at the terminal transition (see Service
 result) and the signature is EIP-191 over the raw `canonicalHash(payload)` by
@@ -158,6 +159,37 @@ signature, stale or malformed query, unreadable database or signing failure is
 never the no-claim answer. Status reads are one indexed claim read plus the
 abuse guard's read-only bucket lookup: no product call, no write, no
 request-charged rate limit, and no product-readiness gate.
+
+The status handler speaks status reuse v1: every `200` status answer carries
+the header `daski-status-reuse: 1` (refusals, the no-claim `404` and the
+empty `503` never do), which promises the gateway two things:
+
+- a `DispatchStatusQueryV1` is accepted while its `validBefore` is at most 31
+  days (2,678,400 seconds) ahead and its `issuedAt` at most 31 days ago;
+  every other check is unchanged (type, version, environment, chain,
+  audience, exact keys, payload times equal to the envelope's, `issuedAt` at
+  most 30 seconds ahead, `validBefore` after now, gateway signer, claim and
+  dispatch hash). Quote requests, intake requests and lifecycle grants keep
+  their 120-second lifetime;
+- for a question with more than 120 seconds left to run, while the order's
+  answer is unchanged apart from `operations.observedAt`, the provider
+  returns the answer it signed earlier, byte for byte: the same
+  `observedAt`, `signature` and `terminalAttestation`. "Unchanged" compares
+  `taskId`, `dispatchHash`, `state`, `operations` without `observedAt`, the
+  terminal attestation payload and the signing addresses, so an answer
+  signed by another key is never reused.
+
+A gateway with status reuse signs one question per order, valid 30 days, and
+sends it again; it accepts an observation of any age for such a question. A
+gateway without it ignores the header, sends 60-second questions and refuses
+an observation older than 300 seconds, so a question with 120 seconds or less
+left is always signed afresh. Each status read remembers the answer it signs,
+in this process's memory only: per gateway audience, order and dispatch hash,
+just the content hash, `observedAt` and the two signatures, for at most
+10,000 orders (the least recently read is forgotten first). An earlier
+observation never replaces a later one, and a restart signs once more.
+Dispatch answers never read or write that memory, and no answer is served
+from an HTTP cache (`Cache-Control: no-store`).
 
 ## Call time and fulfillment time
 

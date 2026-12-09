@@ -23,6 +23,7 @@ import {
   gatewayQuoteRequest,
   gatewayStatusQuery,
   nowSeconds,
+  providerAuthority,
   signGatewayEnvelope,
 } from "./gatewayWire.js";
 import { createDisposableDatabase, describePostgres, type DisposableDatabase } from "./postgresHarness.js";
@@ -219,6 +220,8 @@ describePostgres("dispatch recovery and fresh observations against PostgreSQL", 
   it("answers signing failures ambiguously and never as absence", async () => {
     const broken = await startRailHarness({
       signer: {
+        authorityAddress: providerAuthority,
+        terminalAddress: providerAuthority,
         authority: async () => { throw new Error("signer unavailable"); },
         terminal: async () => { throw new Error("signer unavailable"); },
       },

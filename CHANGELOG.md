@@ -68,6 +68,8 @@ All notable changes to this project will be documented here.
 
 ### Security
 
+- The image installs Debian's 2026-12-16 fix for shadow-utils (CVE-2026-150246):
+  `login` and `passwd` 1:4.13.1+dfsg1-0+deb12u1 in the base stage.
 - The image installs Debian's 2026-12-09 fixes for util-linux
   (`bsdutils`, `libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`,
   `mount`, `util-linux` and `util-linux-extra` 2.38.1-5+deb12u4;

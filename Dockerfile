@@ -8,6 +8,7 @@ FROM ${NODE_IMAGE} AS base
 # versions are pinned, and Debian's security archive keeps only the latest, so
 # the build fails rather than drifting once a newer update ships: bump them
 # then, or with the base image digest.
+# shadow-utils (CVE-2026-150246): login and passwd 1:4.13.1+dfsg1-0+deb12u1.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
     libpcre2-8-0=10.42-1+deb12u2 perl-base=5.36.0-7+deb12u4 \
@@ -18,6 +19,7 @@ RUN apt-get update \
     libsmartcols1=2.38.1-5+deb12u4 libuuid1=2.38.1-5+deb12u4 mount=2.38.1-5+deb12u4 \
     util-linux=2.38.1-5+deb12u4 util-linux-extra=2.38.1-5+deb12u4 \
     libc6=2.36-9+deb12u15 libc-bin=2.36-9+deb12u15 \
+    login=1:4.13.1+dfsg1-0+deb12u1 passwd=1:4.13.1+dfsg1-0+deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 
 FROM base AS builder

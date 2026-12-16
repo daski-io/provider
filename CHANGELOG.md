@@ -6,6 +6,12 @@ All notable changes to this project will be documented here.
 
 ### Changed
 
+- Images come through Google's Docker Hub mirror (`mirror.gcr.io`, the same
+  digests): the Dockerfile's frontend and Node base, and the test database and
+  secret scanner in CI and `compose.yaml`. Docker Hub limits anonymous pulls
+  per address, which shared CI runners share, so a direct pull fails builds at
+  random. `.github/scripts/check-image-sources.py` (with a self-test) now
+  fails CI on any image that would come from Docker Hub.
 - The global rail policy (`STANDARD_RAIL_GLOBAL_POLICY_JSON`) no longer stops
   the provider at its envelopes' `validBefore`. The policy is long-lived: its
   envelope hashes feed every listing's `policyVersionHash`, which its splitter
@@ -62,6 +68,8 @@ All notable changes to this project will be documented here.
 
 ### Security
 
+- The image installs Debian's 2026-12-16 fix for shadow-utils (CVE-2026-150246):
+  `login` and `passwd` 1:4.13.1+dfsg1-0+deb12u1 in the base stage.
 - The image installs Debian's 2026-12-09 fixes for util-linux
   (`bsdutils`, `libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`,
   `mount`, `util-linux` and `util-linux-extra` 2.38.1-5+deb12u4;

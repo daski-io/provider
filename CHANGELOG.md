@@ -6,6 +6,15 @@ All notable changes to this project will be documented here.
 
 ### Changed
 
+- Images come through Google's Docker Hub mirror (`mirror.gcr.io`, the same
+  digests): the Dockerfile's frontend and Node base, and the test database and
+  secret scanner in CI and `compose.yaml`. Docker Hub limits anonymous pulls
+  per address, which shared CI runners share, so a direct pull fails builds at
+  random. `.github/scripts/check-image-sources.py` (with a self-test) now
+  fails CI on any image that would come from Docker Hub.
+
+### Changed
+
 - The global rail policy (`STANDARD_RAIL_GLOBAL_POLICY_JSON`) no longer stops
   the provider at its envelopes' `validBefore`. The policy is long-lived: its
   envelope hashes feed every listing's `policyVersionHash`, which its splitter
